@@ -1,8 +1,13 @@
 
+const normalizeApiHost = (host: string): string => {
+  const trimmed = host.trim().replace(/^https?:\/\//, "").replace(/\/$/, "");
+  return trimmed.includes(".") ? trimmed : `${trimmed}.onrender.com`;
+};
+
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
   (import.meta.env.VITE_API_HOST
-    ? `https://${import.meta.env.VITE_API_HOST}/api/v1`
+    ? `https://${normalizeApiHost(import.meta.env.VITE_API_HOST)}/api/v1`
     : "http://127.0.0.1:8000/api/v1")
 ).replace(/\/$/, "");
 
