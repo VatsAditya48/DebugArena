@@ -123,6 +123,48 @@ class ChallengeService:
             db.rollback()
             raise
 
+    @staticmethod
+    def delete(
+        db: Session,
+        challenge_id: uuid.UUID,
+        organization_id: uuid.UUID,
+    ) -> None:
+        challenge = ChallengeService.get(
+            db,
+            challenge_id,
+            organization_id,
+        )
+
+        if challenge.assessment.status != "draft":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Only challenges in draft assessments can be deleted",
+            )
+
+        try:
+            ChallengeRepository.delete(db, challenge)
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+    @staticmethod
+    def list_by_assessment(
+        db: Session,
+        assessment_id: uuid.UUID,
+        organization_id: uuid.UUID,
+    ) -> list[Challenge]:
+        assessment = AssessmentRepository.get_by_id(
+            db,
+            assessment_id,
+            organization_id,
+        )
+        if not assessment:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Assessment not found",
+            )
+        return ChallengeRepository.list_by_assessment(db, assessment_id)
 
     @staticmethod
     def list_for_candidate(db, assessment_id, organization_id):

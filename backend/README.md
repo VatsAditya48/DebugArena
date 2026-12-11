@@ -20,7 +20,7 @@ Create `backend/.env` using `backend/.env.example`.
 Set the database URL:
 
 ```env
-DATABASE_URL=postgresql+psycopg://debugarena_user:YOUR_PASSWORD@127.0.0.1:5433/debugarena
+DATABASE_URL=postgresql+psycopg://debugarena_user:YOUR_PASSWORD@127.0.0.1:5435/debugarena
 ```
 
 Replace `YOUR_PASSWORD` with your local PostgreSQL password.

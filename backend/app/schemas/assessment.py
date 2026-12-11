@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Difficulty = Literal["easy", "medium", "hard"]
 AssessmentStatus = Literal["draft", "published"]
+AssessmentMode = Literal["standard", "guided_debugging"]
 
 
 class AssessmentCreate(BaseModel):
@@ -18,6 +19,7 @@ class AssessmentCreate(BaseModel):
     difficulty: Difficulty
     duration_minutes: int = Field(ge=5)
     question_count: int = Field(ge=1)
+    mode: AssessmentMode = "standard"
 
     @field_validator("title", "language")
     @classmethod
@@ -45,6 +47,7 @@ class AssessmentUpdate(BaseModel):
     difficulty: Difficulty | None = None
     duration_minutes: int | None = Field(default=None, ge=5)
     question_count: int | None = Field(default=None, ge=1)
+    mode: AssessmentMode | None = None
 
     @field_validator("title", "language")
     @classmethod
@@ -76,5 +79,6 @@ class AssessmentResponse(BaseModel):
     duration_minutes: int
     question_count: int
     status: AssessmentStatus
+    mode: AssessmentMode = "standard"
     created_at: datetime
     updated_at: datetime

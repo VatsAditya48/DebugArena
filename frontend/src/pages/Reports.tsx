@@ -1,187 +1,253 @@
-
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import Button from "../components/Button";
+import { type Assessment } from "../services/api";
+import {
+  listAssessmentAttempts,
+  listAssessments,
+  type RecruiterAttemptSummary,
+} from "../services/assessments";
 import "../App.css";
 
-interface AssessmentReport {
-  id: number;
-  title: string;
-  candidates: number;
-  average: string;
-  passed: number;
-  failed: number;
+interface AssessmentReportRow {
+  assessment: Assessment;
+  totalAttempts: number;
+  submittedCount: number;
+  incompleteCount: number;
+  avgScorePct: number | null;
+}
+
+function escapeCsvCell(value: string | number): string {
+  const str = String(value);
+  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
 }
 
 function Reports() {
-  // Demo data. Real analytics will be supplied by the backend API.
-  const reports: AssessmentReport[] = [
-    {
-      id: 1,
-      title: "Python Debugging Challenge",
-      candidates: 45,
-      average: "86%",
-      passed: 38,
-      failed: 7,
-    },
-    {
-      id: 2,
-      title: "Data Structures & Algorithms",
-      candidates: 32,
-      average: "78%",
-      passed: 25,
-      failed: 7,
-    },
-    {
-      id: 3,
-      title: "Java Code Evaluation",
-      candidates: 28,
-      average: "65%",
-      passed: 18,
-      failed: 10,
-    },
-  ];
+  const navigate = useNavigate();
 
-  const totalCandidates = reports.reduce(
-    (sum, report) => sum + report.candidates,
-    0
-  );
+  const [rows, setRows] = useState<AssessmentReportRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const totalPassed = reports.reduce(
-    (sum, report) => sum + report.passed,
-    0
-  );
+  useEffect(() => {
+    let active = true;
 
-  const totalFailed = reports.reduce(
-    (sum, report) => sum + report.failed,
-    0
-  );
+    listAssessments()
+      .then(async (assessments) => {
+        const computed = await Promise.all(
+          assessments.map(async (assessment) => {
+            const attempts: RecruiterAttemptSummary[] = await listAssessmentAttempts(
+              assessment.id
+            );
+            const submitted = attempts.filter((a) => a.status === "submitted");
+            const incomplete = attempts.filter((a) => a.status !== "submitted");
+            const scorable = submitted.filter((a) => a.total_points > 0);
+            const avgScorePct =
+              scorable.length > 0
+                ? Math.round(
+                    scorable.reduce(
+                      (acc, a) => acc + (a.score / a.total_points) * 100,
+                      0
+                    ) / scorable.length
+                  )
+                : null;
 
-  const averageScore =
-    totalCandidates > 0
+            return {
+              assessment,
+              totalAttempts: attempts.length,
+              submittedCount: submitted.length,
+              incompleteCount: incomplete.length,
+              avgScorePct,
+            };
+          })
+        );
+
+        if (!active) return;
+        setRows(computed);
+        setError("");
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err instanceof Error ? err.message : "Failed to compute assessment reports."
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const totalAttempts = rows.reduce((sum, r) => sum + r.totalAttempts, 0);
+  const totalSubmitted = rows.reduce((sum, r) => sum + r.submittedCount, 0);
+  const scoredRows = rows.filter((r) => r.avgScorePct !== null);
+  const overallAvgPct =
+    scoredRows.length > 0
       ? Math.round(
-          reports.reduce(
-            (sum, report) =>
-              sum + Number.parseInt(report.average, 10) * report.candidates,
-            0
-          ) / totalCandidates
+          scoredRows.reduce((sum, r) => sum + (r.avgScorePct ?? 0), 0) /
+            scoredRows.length
         )
-      : 0;
+      : null;
 
   const downloadReport = () => {
-    const content = [
-      ["Assessment", "Candidates", "Average Score", "Passed", "Failed"],
-      ...reports.map((report) => [
-        report.title,
-        report.candidates,
-        report.average,
-        report.passed,
-        report.failed,
-      ]),
+    const headers = [
+      "Assessment",
+      "Status",
+      "Mode",
+      "Language",
+      "Total Attempts",
+      "Submitted",
+      "Incomplete",
+      "Avg Score (%)",
+    ];
+    const csvLines = [
+      headers.map(escapeCsvCell).join(","),
+      ...rows.map((r) =>
+        [
+          r.assessment.title,
+          r.assessment.status,
+          r.assessment.mode,
+          r.assessment.language,
+          r.totalAttempts,
+          r.submittedCount,
+          r.incompleteCount,
+          r.avgScorePct !== null ? `${r.avgScorePct}%` : "N/A",
+        ]
+          .map(escapeCsvCell)
+          .join(",")
+      ),
     ];
 
-    // Escape CSV values so commas and quotation marks are handled correctly.
-    const csv = content
-      .map((row) =>
-        row
-          .map((value) => `"${String(value).replace(/"/g, '""')}"`)
-          .join(",")
-      )
-      .join("\r\n");
-
-    // Add a BOM to improve compatibility with spreadsheet applications.
-    const blob = new Blob(["\uFEFF", csv], {
-      type: "text/csv;charset=utf-8;",
-    });
-
-    const url = URL.createObjectURL(blob);
+    const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = window.URL.createObjectURL(blob);
     const link = document.createElement("a");
-
     link.href = url;
-    link.download = "DebugArena_Report.csv";
-
+    link.setAttribute("download", "DebugArena_Performance_Report.csv");
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    window.URL.revokeObjectURL(url);
   };
 
   return (
     <>
       <header className="topbar">
         <div>
-          <p className="breadcrumb">Workspace / Reports</p>
           <h2>Reports & Analytics</h2>
+          <p>
+            Aggregated assessment performance computed from live attempt records
+          </p>
         </div>
 
-        <button type="button" onClick={downloadReport}>
-          Download Report
-        </button>
+        <Button
+          onClick={downloadReport}
+          disabled={loading || rows.length === 0}
+        >
+          Export CSV Report
+        </Button>
       </header>
+
+      {error && (
+        <p style={{ color: "#f87171", marginBottom: "14px" }} role="alert">
+          {error}
+        </p>
+      )}
 
       <section className="stats">
         <div className="stat-card">
-          <p>Total Candidates</p>
-          <h2>{totalCandidates}</h2>
+          <p>Assessments</p>
+          <h2>{loading ? "…" : rows.length}</h2>
+          <span>Organization total</span>
         </div>
-
         <div className="stat-card">
-          <p>Passed</p>
-          <h2>{totalPassed}</h2>
+          <p>Total Attempts</p>
+          <h2>{loading ? "…" : totalAttempts}</h2>
+          <span>Across all assessments</span>
         </div>
-
         <div className="stat-card">
-          <p>Failed</p>
-          <h2>{totalFailed}</h2>
+          <p>Completed Attempts</p>
+          <h2>{loading ? "…" : totalSubmitted}</h2>
+          <span>Submitted status</span>
         </div>
-
         <div className="stat-card">
-          <p>Average Score</p>
-          <h2>{averageScore}%</h2>
+          <p>Mean Submitted Score</p>
+          <h2>
+            {loading ? "…" : overallAvgPct !== null ? `${overallAvgPct}%` : "—"}
+          </h2>
+          <span>Average percentage</span>
         </div>
       </section>
 
       <section className="panel">
         <div className="panel-heading">
-          <h3>Assessment Performance</h3>
-          <span>Performance across all assessments</span>
+          <h3>Assessment Breakdown</h3>
+          <span>{rows.length} assessments</span>
         </div>
 
-        {reports.length > 0 ? (
-          reports.map((report) => (
-            <div className="assessment" key={report.id}>
-              <div>
-                <h4>{report.title}</h4>
-
-                <p>
-                  {report.candidates} candidates · Average Score:{" "}
-                  {report.average}
-                </p>
-
-                <p>
-                  Passed: {report.passed} · Failed: {report.failed}
-                </p>
-              </div>
-
-              <span className="status active-status">
-                {report.average}
-              </span>
-            </div>
-          ))
+        {loading ? (
+          <p style={{ color: "#9da6bb" }}>Computing report metrics...</p>
+        ) : rows.length === 0 ? (
+          <p style={{ color: "#9da6bb" }}>No assessments available to report.</p>
         ) : (
-          <p role="status" style={{ padding: "20px", color: "#94a3b8" }}>
-            No assessment reports are available yet.
-          </p>
+          <table className="sub-table">
+            <thead>
+              <tr>
+                <th>Assessment</th>
+                <th>Mode / Language</th>
+                <th>Status</th>
+                <th>Attempts</th>
+                <th>Submitted</th>
+                <th>Incomplete</th>
+                <th>Avg Score</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.assessment.id}>
+                  <td>{r.assessment.title}</td>
+                  <td>
+                    {r.assessment.mode === "guided_debugging"
+                      ? "Guided AI"
+                      : "Standard"}{" "}
+                    · {r.assessment.language}
+                  </td>
+                  <td>
+                    <span
+                      className={`status ${
+                        r.assessment.status === "published"
+                          ? "active-status"
+                          : "draft"
+                      }`}
+                    >
+                      {r.assessment.status}
+                    </span>
+                  </td>
+                  <td>{r.totalAttempts}</td>
+                  <td>{r.submittedCount}</td>
+                  <td>{r.incompleteCount}</td>
+                  <td>{r.avgScorePct !== null ? `${r.avgScorePct}%` : "—"}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="sub-action-btn"
+                      onClick={() => navigate(`/assessments/${r.assessment.id}`)}
+                    >
+                      Open
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </section>
-
-      <p
-        style={{
-          marginTop: "16px",
-          color: "#94a3b8",
-          fontSize: "13px",
-        }}
-      >
-        Demo analytics: figures are sample data until backend integration.
-      </p>
     </>
   );
 }

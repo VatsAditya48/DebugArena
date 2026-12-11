@@ -1,237 +1,111 @@
-
-import { useEffect, useState } from "react";
-import "../App.css";
+import { useState } from "react";
 import { getAuthUser } from "../services/auth";
-
-interface UserData {
-  name?: string;
-  email?: string;
-  role?: string;
-}
-
-interface Preferences {
-  emailNotifications: boolean;
-  assessmentNotifications: boolean;
-}
+import "../App.css";
 
 function Settings() {
-  const authUser = getAuthUser();
+  const user = getAuthUser();
 
-  const [user, setUser] = useState<UserData>({
-    name: authUser?.full_name || "",
-    email: authUser?.email || "",
-    role: authUser?.role || "",
-  });
+  const [emailNotify, setEmailNotify] = useState(
+    () => localStorage.getItem("debugarena_email_notify") !== "false"
+  );
+  const [submissionAlert, setSubmissionAlert] = useState(
+    () => localStorage.getItem("debugarena_submission_alert") !== "false"
+  );
+  const [notice, setNotice] = useState("");
 
-  const [fullName, setFullName] = useState(user.name || "Admin");
-  const [savedMessage, setSavedMessage] = useState("");
-
-  const [preferences, setPreferences] = useState<Preferences>(() => {
-    try {
-      const saved = JSON.parse(
-        localStorage.getItem("debugarena_preferences") || "{}"
-      );
-
-      return {
-        emailNotifications: saved.emailNotifications ?? true,
-        assessmentNotifications: saved.assessmentNotifications ?? true,
-      };
-    } catch {
-      return {
-        emailNotifications: true,
-        assessmentNotifications: true,
-      };
-    }
-  });
-
-  useEffect(() => {
-    localStorage.setItem(
-      "debugarena_preferences",
-      JSON.stringify(preferences)
-    );
-  }, [preferences]);
-
-  const handleSaveProfile = () => {
-    if (!fullName.trim()) {
-      setSavedMessage("Please enter your full name.");
-      return;
-    }
-
-    setUser((previous) => ({
-      ...previous,
-      name: fullName.trim(),
-    }));
-
-    setSavedMessage(
-      "Display name updated for this page. Backend profile updates are not yet supported."
-    );
-
-    setTimeout(() => setSavedMessage(""), 3000);
+  const handleToggleEmail = (checked: boolean) => {
+    setEmailNotify(checked);
+    localStorage.setItem("debugarena_email_notify", String(checked));
+    setNotice("Browser notification preference saved locally.");
   };
 
-  const handlePreferenceChange = (
-    key: keyof Preferences,
-    value: boolean
-  ) => {
-    setPreferences((previous) => ({
-      ...previous,
-      [key]: value,
-    }));
+  const handleToggleSubmission = (checked: boolean) => {
+    setSubmissionAlert(checked);
+    localStorage.setItem("debugarena_submission_alert", String(checked));
+    setNotice("Browser alert preference saved locally.");
   };
 
   return (
-    <div className="main">
+    <>
       <header className="topbar">
         <div>
-          <p className="breadcrumb">Workspace / Settings</p>
           <h2>Settings</h2>
+          <p>Account details and local workspace preferences</p>
         </div>
       </header>
 
-      {/* Profile Settings */}
-      <section className="panel">
+      {notice && (
+        <p style={{ color: "#8ce0b5", marginBottom: "14px" }} role="status">
+          {notice}
+        </p>
+      )}
+
+      <section className="panel" style={{ marginBottom: "22px" }}>
         <div className="panel-heading">
-          <h3>Profile Settings</h3>
-          <span>Manage your recruiter account</span>
+          <h3>Authenticated Profile</h3>
+          <span>Read-only account record</span>
         </div>
 
         <div className="assessment">
-          <div style={{ flex: 1 }}>
+          <div>
             <h4>Full Name</h4>
-            <input
-              type="text"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Enter your full name"
-              style={{
-                width: "100%",
-                maxWidth: "400px",
-                padding: "12px",
-                marginTop: "10px",
-                borderRadius: "8px",
-                background: "#101522",
-                color: "white",
-                border: "1px solid #303747",
-              }}
-            />
+            <p>{user?.full_name || "Recruiter"}</p>
           </div>
         </div>
 
         <div className="assessment">
           <div>
-            <h4>Email Address</h4>
-            <p>{user.email || "Not available"}</p>
+            <h4>Email</h4>
+            <p>{user?.email || "—"}</p>
           </div>
         </div>
 
         <div className="assessment">
           <div>
-            <h4>Account Role</h4>
-            <p>
-              {user.role
-                ? user.role.charAt(0).toUpperCase() + user.role.slice(1)
-                : "Recruiter"}
-            </p>
+            <h4>Role</h4>
+            <p style={{ textTransform: "capitalize" }}>{user?.role || "recruiter"}</p>
           </div>
         </div>
 
-        <div style={{ marginTop: "20px" }}>
-          <button onClick={handleSaveProfile}>
-            Save Profile
-          </button>
-
-          {savedMessage && (
-            <p
-              role="status"
-              style={{
-                marginTop: "12px",
-                color: savedMessage.includes("successfully")
-                  ? "#4ade80"
-                  : "#f87171",
-              }}
-            >
-              {savedMessage}
-            </p>
-          )}
-        </div>
-      </section>
-
-      {/* Preferences */}
-      <section className="panel">
-        <div className="panel-heading">
-          <h3>Preferences</h3>
-          <span>Customize your experience</span>
-        </div>
-
-        <div className="assessment">
-          <div>
-            <h4>Email Notifications</h4>
-            <p>Receive updates about candidate submissions</p>
-          </div>
-
-          <input
-            type="checkbox"
-            checked={preferences.emailNotifications}
-            onChange={(e) =>
-              handlePreferenceChange(
-                "emailNotifications",
-                e.target.checked
-              )
-            }
-            aria-label="Email notifications"
-          />
-        </div>
-
-        <div className="assessment">
-          <div>
-            <h4>Assessment Notifications</h4>
-            <p>Get notified about completed assessments</p>
-          </div>
-
-          <input
-            type="checkbox"
-            checked={preferences.assessmentNotifications}
-            onChange={(e) =>
-              handlePreferenceChange(
-                "assessmentNotifications",
-                e.target.checked
-              )
-            }
-            aria-label="Assessment notifications"
-          />
-        </div>
-
-        <p style={{ color: "#94a3b8", marginTop: "12px" }}>
-          Your preferences are saved in this browser.
+        <p style={{ color: "#9da6bb", marginTop: "14px", fontSize: "13px" }}>
+          Backend profile editing and password-reset endpoints are deferred in this
+          release and cannot be modified from this screen.
         </p>
       </section>
 
-      {/* Security */}
       <section className="panel">
         <div className="panel-heading">
-          <h3>Security</h3>
-          <span>Protect your account</span>
+          <h3>Workspace Preferences</h3>
+          <span>Stored locally in this browser only</span>
         </div>
 
         <div className="assessment">
           <div>
-            <h4>Password</h4>
-            <p>Manage your account password</p>
+            <h4>Email Digest Flag (Local Browser Only)</h4>
+            <p>Stored only in browser storage; does not trigger server emails</p>
           </div>
+          <input
+            type="checkbox"
+            checked={emailNotify}
+            onChange={(e) => handleToggleEmail(e.target.checked)}
+            aria-label="Email digest flag"
+          />
+        </div>
 
-          <button
-            type="button"
-            onClick={() =>
-              alert(
-                "Password management will be available after backend authentication is integrated."
-              )
-            }
-          >
-            Change Password
-          </button>
+        <div className="assessment">
+          <div>
+            <h4>Submission UI Highlight Flag (Local Browser Only)</h4>
+            <p>Local browser preference for recruiter workspace checks</p>
+          </div>
+          <input
+            type="checkbox"
+            checked={submissionAlert}
+            onChange={(e) => handleToggleSubmission(e.target.checked)}
+            aria-label="Submission UI alert flag"
+          />
         </div>
       </section>
-    </div>
+    </>
   );
 }
 

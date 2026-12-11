@@ -6,3 +6,9 @@ from app.models.refresh_session import RefreshSession
 from app.models.assessment import Assessment
 from app.models.challenge import Challenge
 from app.models.test_case import TestCase
+from app.models.assessment_attempt import AssessmentAttempt
+from app.models.submission import Submission
+from app.models.test_case_result import TestCaseResult
+from app.models.debug_challenge_config import DebugChallengeConfig
+from app.models.debug_session import DebugSession
+from app.models.debug_ai_interaction import DebugAIInteraction

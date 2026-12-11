@@ -55,3 +55,7 @@ class User(Base):
         back_populates="user", cascade="all, delete-orphan"
     )
 
+    assessment_attempts: Mapped[list["AssessmentAttempt"]] = relationship(
+        back_populates="candidate", cascade="all, delete-orphan"
+    )
+

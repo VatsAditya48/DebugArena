@@ -98,7 +98,7 @@ function HelpSupport() {
   };
 
   return (
-    <div className="main">
+    <>
       <header className="topbar">
         <div>
           <p className="breadcrumb">
@@ -280,7 +280,7 @@ function HelpSupport() {
           </div>
         </div>
       </section>
-    </div>
+    </>
   );
 }
 

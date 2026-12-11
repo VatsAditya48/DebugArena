@@ -21,8 +21,8 @@ The actual .env file contains private credentials and must never be committed to
 Property	Value
 Database	debugarena
 Username	debugarena_user
-Host	localhost
-Port	5432
+Host	127.0.0.1
+Port	5435
 PostgreSQL Version	17
 Container Name	debugarena-postgres
 

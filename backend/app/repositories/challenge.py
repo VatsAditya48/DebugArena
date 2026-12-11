@@ -38,7 +38,12 @@ class ChallengeRepository:
     ) -> list[Challenge]:
         return (
             db.query(Challenge)
+            .options(selectinload(Challenge.test_cases))
             .filter(Challenge.assessment_id == assessment_id)
             .order_by(Challenge.order_index.asc())
             .all()
         )
+
+    @staticmethod
+    def delete(db: Session, challenge: Challenge) -> None:
+        db.delete(challenge)

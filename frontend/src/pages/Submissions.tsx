@@ -1,207 +1,212 @@
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { type Assessment } from "../services/api";
+import {
+  listAssessmentAttempts,
+  listAssessments,
+  type RecruiterAttemptSummary,
+} from "../services/assessments";
 import "../App.css";
 
-interface Submission {
-  id: number;
-  candidate: string;
-  assessment: string;
-  date: string;
-  score: string;
-  status: "Passed" | "Failed" | "Pending";
+interface AttemptRow {
+  assessment: Assessment;
+  attempt: RecruiterAttemptSummary;
 }
 
 function Submissions() {
-  const [showAll, setShowAll] = useState(false);
+  const navigate = useNavigate();
+
+  const [rows, setRows] = useState<AttemptRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState("All");
 
-  // Demo data. Real submission records will come from the backend API.
-  const submissions: Submission[] = [
-    {
-      id: 1,
-      candidate: "Rahul Sharma",
-      assessment: "Python Debugging Challenge",
-      date: "10 Nov 2026",
-      score: "92%",
-      status: "Passed",
-    },
-    {
-      id: 2,
-      candidate: "Priya Verma",
-      assessment: "Data Structures & Algorithms",
-      date: "09 Nov 2026",
-      score: "85%",
-      status: "Passed",
-    },
-    {
-      id: 3,
-      candidate: "Aman Gupta",
-      assessment: "Java Code Evaluation",
-      date: "08 Nov 2026",
-      score: "45%",
-      status: "Failed",
-    },
-  ];
+  useEffect(() => {
+    let active = true;
 
-  const total = submissions.length;
-  const passed = submissions.filter(
-    (submission) => submission.status === "Passed"
-  ).length;
-  const failed = submissions.filter(
-    (submission) => submission.status === "Failed"
-  ).length;
-  const pending = submissions.filter(
-    (submission) => submission.status === "Pending"
-  ).length;
+    listAssessments()
+      .then(async (assessments) => {
+        const attemptGroups = await Promise.all(
+          assessments.map(async (assessment) => {
+            const attempts = await listAssessmentAttempts(assessment.id);
+            return attempts.map((attempt) => ({ assessment, attempt }));
+          })
+        );
+        if (!active) return;
+        const flattened = attemptGroups
+          .flat()
+          .sort(
+            (a, b) =>
+              new Date(b.attempt.started_at).getTime() -
+              new Date(a.attempt.started_at).getTime()
+          );
+        setRows(flattened);
+        setError("");
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Failed to load attempts.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
-  const filteredSubmissions = submissions.filter((submission) => {
-    const searchTerm = search.toLowerCase().trim();
+    return () => {
+      active = false;
+    };
+  }, []);
 
+  const filtered = rows.filter(({ assessment, attempt }) => {
+    const query = search.trim().toLowerCase();
     const matchesSearch =
-      submission.candidate.toLowerCase().includes(searchTerm) ||
-      submission.assessment.toLowerCase().includes(searchTerm);
+      query === "" ||
+      attempt.candidate_name.toLowerCase().includes(query) ||
+      attempt.candidate_email.toLowerCase().includes(query) ||
+      assessment.title.toLowerCase().includes(query);
 
-    const matchesFilter =
-      filter === "All" || submission.status === filter;
+    const matchesStatus =
+      statusFilter === "All" ||
+      attempt.status.toLowerCase() === statusFilter.toLowerCase();
 
-    return matchesSearch && matchesFilter;
+    return matchesSearch && matchesStatus;
   });
-
-  const displayedSubmissions = showAll
-    ? filteredSubmissions
-    : submissions.slice(0, 2);
-
-  const handleViewToggle = () => {
-    setShowAll((previous) => !previous);
-    setSearch("");
-    setFilter("All");
-  };
 
   return (
     <>
       <header className="topbar">
         <div>
-          <p className="breadcrumb">Workspace / Submissions</p>
-          <h2>Submissions</h2>
+          <h2>Submissions & Attempts</h2>
+          <p>
+            Review real candidate attempts, code submissions, and Guided AI transcripts
+          </p>
         </div>
 
-        <button type="button" onClick={handleViewToggle}>
-          {showAll ? "View Recent Submissions" : "View All Submissions"}
-        </button>
+        <input
+          type="text"
+          placeholder="Search candidate, email, or assessment..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="sub-search"
+        />
       </header>
 
-      <section className="stats">
-        <div className="stat-card">
-          <p>Total Submissions</p>
-          <h2>{total}</h2>
-        </div>
+      <div className="sub-filters">
+        {["All", "submitted", "in_progress", "expired", "abandoned"].map(
+          (status) => (
+            <button
+              type="button"
+              key={status}
+              onClick={() => setStatusFilter(status)}
+              className={`filter-btn ${statusFilter === status ? "active-filter" : ""}`}
+            >
+              {status === "All" ? "All" : status.replace("_", " ")}
+            </button>
+          )
+        )}
+      </div>
 
-        <div className="stat-card">
-          <p>Passed</p>
-          <h2>{passed}</h2>
-        </div>
-
-        <div className="stat-card">
-          <p>Failed</p>
-          <h2>{failed}</h2>
-        </div>
-
-        <div className="stat-card">
-          <p>Pending Review</p>
-          <h2>{pending}</h2>
-        </div>
-      </section>
+      {error && (
+        <p style={{ color: "#f87171", marginBottom: "14px" }} role="alert">
+          {error}
+        </p>
+      )}
 
       <section className="panel">
         <div className="panel-heading">
-          <h3>
-            {showAll ? "All Submissions" : "Recent Submissions"}
-          </h3>
-          <span>Track candidate assessment results</span>
+          <h3>Candidate Attempts</h3>
+          <span>
+            Showing {filtered.length} of {rows.length} attempts
+          </span>
         </div>
 
-        {showAll && (
-          <div
-            style={{
-              display: "flex",
-              gap: "12px",
-              margin: "20px 0",
-              flexWrap: "wrap",
-            }}
-          >
-            <input
-              type="search"
-              placeholder="Search candidate or assessment..."
-              aria-label="Search candidate or assessment"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              style={{
-                flex: "1",
-                minWidth: "200px",
-                padding: "12px",
-                borderRadius: "8px",
-                background: "#101522",
-                color: "white",
-                border: "1px solid #303747",
-              }}
-            />
-
-            <select
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-              aria-label="Filter submissions by status"
-              style={{
-                padding: "12px",
-                borderRadius: "8px",
-                background: "#101522",
-                color: "white",
-                border: "1px solid #303747",
-              }}
-            >
-              <option value="All">All Statuses</option>
-              <option value="Passed">Passed</option>
-              <option value="Failed">Failed</option>
-              <option value="Pending">Pending</option>
-            </select>
-          </div>
-        )}
-
-        {displayedSubmissions.length > 0 ? (
-          displayedSubmissions.map((submission) => (
-            <div className="assessment" key={submission.id}>
-              <div>
-                <h4>{submission.candidate}</h4>
-                <p>
-                  {submission.assessment} · {submission.date} ·{" "}
-                  {submission.score}
-                </p>
-              </div>
-
-              <span
-                className={`status ${
-                  submission.status === "Passed"
-                    ? "active-status"
-                    : submission.status === "Failed"
-                    ? "draft"
-                    : "pending-status"
-                }`}
-              >
-                {submission.status}
-              </span>
-            </div>
-          ))
+        {loading ? (
+          <p style={{ color: "#94a3b8" }}>Loading candidate attempts...</p>
         ) : (
-          <p
-            style={{
-              padding: "25px",
-              textAlign: "center",
-              color: "#94a3b8",
-            }}
-            role="status"
-          >
-            No submissions found.
-          </p>
+          <>
+            <table className="sub-table">
+              <thead>
+                <tr>
+                  <th>Candidate</th>
+                  <th>Assessment</th>
+                  <th>Mode / Language</th>
+                  <th>Status</th>
+                  <th>Score</th>
+                  <th>Started</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {filtered.map(({ assessment, attempt }) => {
+                  const pct =
+                    attempt.total_points > 0
+                      ? Math.round((attempt.score / attempt.total_points) * 100)
+                      : 0;
+                  return (
+                    <tr key={attempt.id}>
+                      <td>
+                        <div>{attempt.candidate_name}</div>
+                        <small style={{ color: "#94a3b8" }}>
+                          {attempt.candidate_email}
+                        </small>
+                      </td>
+                      <td>{assessment.title}</td>
+                      <td>
+                        {assessment.mode === "guided_debugging"
+                          ? "Guided AI"
+                          : "Standard"}{" "}
+                        · {assessment.language}
+                      </td>
+                      <td>
+                        <span
+                          className={`status ${
+                            attempt.status === "submitted"
+                              ? "active-status"
+                              : attempt.status === "in_progress"
+                              ? "completed"
+                              : "draft"
+                          }`}
+                        >
+                          {attempt.status}
+                        </span>
+                      </td>
+                      <td>
+                        {attempt.score}/{attempt.total_points} ({pct}%)
+                      </td>
+                      <td>{new Date(attempt.started_at).toLocaleString()}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="sub-action-btn"
+                          onClick={() =>
+                            navigate(
+                              `/assessments/${assessment.id}/attempts/${attempt.id}`
+                            )
+                          }
+                        >
+                          Inspect Attempt
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+
+            {filtered.length === 0 && (
+              <p
+                style={{
+                  padding: "25px",
+                  textAlign: "center",
+                  color: "#94a3b8",
+                }}
+                role="status"
+              >
+                No candidate attempts match the current filter.
+              </p>
+            )}
+          </>
         )}
       </section>
     </>

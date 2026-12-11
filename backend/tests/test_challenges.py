@@ -5,6 +5,7 @@ from app.main import app
 from app.models.assessment import Assessment
 from app.models.challenge import Challenge
 from app.models.organization import Organization
+from app.models.organization_membership import OrganizationMembership
 from app.models.user import User
 
 
@@ -304,3 +305,134 @@ def test_candidate_endpoint_requires_authentication(
     )
 
     assert response.status_code in (401, 403)
+
+
+def test_delete_draft_challenge_success(client):
+    assessment_id = create_assessment(client)
+
+    challenge_response = create_challenge(client, assessment_id)
+    challenge_id = challenge_response.json()["id"]
+
+    delete_response = client.delete(f"/api/v1/challenges/{challenge_id}")
+    assert delete_response.status_code == 204
+
+    get_response = client.get(f"/api/v1/challenges/{challenge_id}")
+    assert get_response.status_code == 404
+
+
+def test_delete_challenge_rejected_for_published_assessment(client):
+    assessment_id = create_assessment(client)
+
+    challenge_response = create_challenge(client, assessment_id)
+    challenge_id = challenge_response.json()["id"]
+
+    publish_response = client.post(f"/api/v1/assessments/{assessment_id}/publish")
+    assert publish_response.status_code == 200
+
+    delete_response = client.delete(f"/api/v1/challenges/{challenge_id}")
+    assert delete_response.status_code == 409
+    assert "draft" in delete_response.json()["error"]["message"].lower()
+
+
+def test_delete_challenge_from_another_org_returns_404(client, db):
+    other_org = Organization(
+        name="Other Organization",
+        slug="other-org",
+        is_active=True,
+    )
+    other_user = User(
+        email="other_recruiter@test.com",
+        password_hash="test-hash",
+        full_name="Other User",
+        is_active=True,
+    )
+    db.add_all([other_org, other_user])
+    db.flush()
+
+    other_membership = OrganizationMembership(
+        user_id=other_user.id,
+        organization_id=other_org.id,
+        role="recruiter",
+    )
+    other_assessment = Assessment(
+        organization_id=other_org.id,
+        created_by=other_user.id,
+        title="Other Assessment",
+        language="Python",
+        difficulty="easy",
+        duration_minutes=30,
+        question_count=1,
+    )
+    db.add_all([other_membership, other_assessment])
+    db.flush()
+
+    other_challenge = Challenge(
+        assessment_id=other_assessment.id,
+        title="Other Challenge",
+        description="Solve bug",
+    )
+    db.add(other_challenge)
+    db.commit()
+
+    delete_response = client.delete(f"/api/v1/challenges/{other_challenge.id}")
+    assert delete_response.status_code == 404
+
+
+def test_recruiter_list_challenges_for_assessment_includes_hidden_tests(client):
+    assessment_id = create_assessment(client)
+    create_challenge(client, assessment_id)
+
+    res = client.get(f"/api/v1/challenges/assessment/{assessment_id}")
+    assert res.status_code == 200
+    data = res.json()
+    assert len(data) == 1
+    assert data[0]["title"] == "Two Sum"
+    assert len(data[0]["test_cases"]) == 2
+    assert {tc["is_hidden"] for tc in data[0]["test_cases"]} == {False, True}
+
+
+def test_candidate_forbidden_from_recruiter_challenge_list(client, db):
+    assessment_id = create_assessment(client)
+    create_challenge(client, assessment_id)
+
+    cand = User(
+        email="cand_block@test.com",
+        password_hash="test-hash",
+        full_name="Cand Block",
+        is_active=True,
+    )
+    org = db.query(Organization).filter(Organization.slug == "debugarena-hq").first()
+    db.add(cand)
+    db.flush()
+    db.add(OrganizationMembership(user_id=cand.id, organization_id=org.id, role="candidate"))
+    db.commit()
+
+    app.dependency_overrides[get_current_user] = lambda: cand
+    try:
+        res = client.get(f"/api/v1/challenges/assessment/{assessment_id}")
+        assert res.status_code == 403
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_recruiter_list_challenges_other_org_returns_404(client, db):
+    other_org = Organization(name="Cross Org", slug="cross-org-2", is_active=True)
+    other_user = User(email="other_rec2@test.com", password_hash="h", full_name="Other Rec", is_active=True)
+    db.add_all([other_org, other_user])
+    db.flush()
+    other_assessment = Assessment(
+        organization_id=other_org.id,
+        created_by=other_user.id,
+        title="Cross Org Exam",
+        language="Python",
+        difficulty="easy",
+        duration_minutes=30,
+        question_count=1,
+    )
+    db.add(other_assessment)
+    db.commit()
+
+    res = client.get(f"/api/v1/challenges/assessment/{other_assessment.id}")
+    assert res.status_code == 404
+
+

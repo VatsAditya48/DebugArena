@@ -1,12 +1,20 @@
 
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";import "../App.css";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import "../App.css";
 import { login } from "../services/auth";
+
+interface LoginLocationState {
+  registeredEmail?: string;
+  notice?: string;
+}
 
 function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const state = (location.state as LoginLocationState | null) || null;
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(state?.registeredEmail || "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -17,8 +25,10 @@ function Login() {
     setLoading(true);
 
     try {
-      await login(email.trim(), password);
-      navigate("/", { replace: true });
+      const user = await login(email.trim(), password);
+      navigate(user.role === "candidate" ? "/candidate" : "/", {
+        replace: true,
+      });
     } catch (err) {
       setError(
         err instanceof Error
@@ -37,11 +47,20 @@ function Login() {
           Debug<span>Arena</span>
         </div>
 
-        <p className="eyebrow">RECRUITER PORTAL</p>
+        <p className="eyebrow">TECHNICAL ASSESSMENT PORTAL</p>
         <h1>Welcome back</h1>
         <p className="auth-description">
-          Sign in to manage assessments and discover top talent.
+          Sign in with your recruiter or candidate account to continue.
         </p>
+
+        {state?.notice && (
+          <p
+            role="status"
+            style={{ color: "#8ce0b5", fontSize: "13px", marginBottom: "14px" }}
+          >
+            {state.notice}
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="auth-form">
           <div className="form-group">
@@ -86,11 +105,14 @@ function Login() {
         </form>
 
         <p className="auth-footer">
-          Recruiter accounts are provisioned by the administrator.
+          Candidate without an account?{" "}
+          <Link to="/register" style={{ color: "#a78bfa", textDecoration: "none" }}>
+            Register here
+          </Link>
         </p>
 
         <p className="auth-note">
-          Candidate? Use the assessment invitation link provided by your recruiter.
+          Recruiter accounts are provisioned by your organization administrator.
         </p>
       </div>
     </div>

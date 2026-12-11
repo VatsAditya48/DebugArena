@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -92,6 +92,37 @@ def update_challenge(
 
     return ChallengeService.update(
         db, challenge_id, organization_id, payload
+    )
+
+
+@router.delete(
+    "/{challenge_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_challenge(
+    challenge_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    organization_id = get_recruiter_organization(current_user, db)
+
+    ChallengeService.delete(db, challenge_id, organization_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/assessment/{assessment_id}",
+    response_model=list[ChallengeResponse],
+)
+def list_assessment_challenges(
+    assessment_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    organization_id = get_recruiter_organization(current_user, db)
+
+    return ChallengeService.list_by_assessment(
+        db, assessment_id, organization_id
     )
 
 

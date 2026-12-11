@@ -88,3 +88,10 @@ class Challenge(Base):
         cascade="all, delete-orphan",
         order_by="TestCase.id",
     )
+
+    debug_config: Mapped["DebugChallengeConfig | None"] = relationship(
+        "DebugChallengeConfig",
+        back_populates="challenge",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )

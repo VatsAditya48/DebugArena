@@ -37,6 +37,10 @@ class Assessment(Base):
             "status IN ('draft', 'published')",
             name="ck_assessment_status",
         ),
+        CheckConstraint(
+            "mode IN ('standard', 'guided_debugging')",
+            name="ck_assessment_mode",
+        ),
         Index("ix_assessments_organization_id", "organization_id"),
         Index("ix_assessments_created_by", "created_by"),
         Index("ix_assessments_status", "status"),
@@ -97,6 +101,13 @@ class Assessment(Base):
         nullable=False,
     )
 
+    mode: Mapped[str] = mapped_column(
+        String(30),
+        default="standard",
+        server_default="standard",
+        nullable=False,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -119,6 +130,11 @@ class Assessment(Base):
     )
 
     challenges: Mapped[list["Challenge"]] = relationship(
+        back_populates="assessment",
+        cascade="all, delete-orphan",
+    )
+
+    attempts: Mapped[list["AssessmentAttempt"]] = relationship(
         back_populates="assessment",
         cascade="all, delete-orphan",
     )

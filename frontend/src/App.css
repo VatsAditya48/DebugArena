@@ -22,15 +22,15 @@ body {
   min-height: 100vh;
   background: #11141e;
   border-right: 1px solid #252a39;
-  padding: 30px 20px;
+  padding: 24px 20px;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
 }
 
 .logo {
-  font-size: 25px;
-  margin-bottom: 55px;
+  font-size: 24px;
+  margin-bottom: 28px;
   color: #ffffff;
 }
 
@@ -43,17 +43,17 @@ body {
   color: #777f96;
   font-size: 11px;
   letter-spacing: 2px;
-  margin-bottom: 18px;
+  margin-bottom: 12px;
 }
 
 .sidebar nav {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 6px;
 }
 
 .sidebar a {
-  padding: 13px;
+  padding: 10px 13px;
   color: #a4abc0;
   text-decoration: none;
   border-radius: 9px;
@@ -358,7 +358,8 @@ footer {
   width: 100%;
   min-width: 0;
   height: 48px;
-  padding: 0 14px;
+  line-height: 1.4;
+  padding: 10px 14px;
   box-sizing: border-box;
   border: 1px solid #303647;
   border-radius: 8px;
@@ -697,4 +698,93 @@ footer {
 
 .sidebar-logout:hover {
   background: rgba(248, 113, 113, 0.1);
+}
+
+.sub-search {
+  min-width: 260px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid #2d3345;
+  background: #0f1420;
+  color: #eef2ff;
+  font-size: 14px;
+  outline: none;
+}
+
+.sub-search:focus {
+  border-color: #8b5cf6;
+}
+
+.sub-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.filter-btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid #2b3143;
+  background: #141824;
+  color: #b4bad0;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.filter-btn.active-filter {
+  background: #2b2248;
+  border-color: #8b6cf6;
+  color: #e4dbff;
+}
+
+.panel {
+  overflow-x: auto;
+}
+
+.sub-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sub-table th {
+  text-align: left;
+  padding: 12px 14px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #9ba3b9;
+  border-bottom: 1px solid #292e3d;
+  white-space: nowrap;
+}
+
+.sub-table td {
+  padding: 14px;
+  font-size: 14px;
+  color: #e2e8f0;
+  border-bottom: 1px solid #222737;
+  vertical-align: middle;
+}
+
+.sub-action-btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid #3c3362;
+  background: #231c3d;
+  color: #d6c8ff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sub-action-btn:hover {
+  background: #302654;
+}
+
+@media (max-width: 960px) {
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }

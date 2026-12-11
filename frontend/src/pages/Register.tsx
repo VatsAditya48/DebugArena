@@ -1,22 +1,31 @@
 
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import Input from "../components/Input";
 import Button from "../components/Button";
+import { registerCandidate } from "../services/auth";
 import "../App.css";
 
 function Register() {
+  const navigate = useNavigate();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
-    setMessage("");
+
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim();
+
+    if (trimmedName.length < 2) {
+      setError("Full name must contain at least 2 characters.");
+      return;
+    }
 
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
@@ -28,9 +37,30 @@ function Register() {
       return;
     }
 
-    setMessage(
-      "Your registration form is valid. Account creation will be enabled after backend API integration."
-    );
+    if (new TextEncoder().encode(password).length > 72) {
+      setError("Password must not exceed 72 UTF-8 bytes.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const created = await registerCandidate(trimmedName, trimmedEmail, password);
+      navigate("/login", {
+        replace: true,
+        state: {
+          registeredEmail: created.email,
+          notice: "Candidate account created. Please sign in to continue.",
+        },
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to create account. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -58,11 +88,11 @@ function Register() {
           </h1>
 
           <h2 style={{ fontSize: "23px", marginBottom: "8px" }}>
-            Create your recruiter account
+            Create your candidate account
           </h2>
 
           <p style={{ color: "#929bb1", fontSize: "14px" }}>
-            Join DebugArena and start managing technical assessments.
+            Sign up to access published technical assessments on DebugArena.
           </p>
         </div>
 
@@ -73,13 +103,14 @@ function Register() {
               placeholder="Enter your full name"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              minLength={2}
               required
             />
 
             <Input
-              label="Work Email Address"
+              label="Email Address"
               type="email"
-              placeholder="you@company.com"
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
@@ -89,7 +120,7 @@ function Register() {
             <Input
               label="Password"
               type="password"
-              placeholder="Create a password"
+              placeholder="Create a password (min 8 chars)"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               minLength={8}
@@ -114,14 +145,8 @@ function Register() {
               </p>
             )}
 
-            {message && (
-              <p role="status" style={{ color: "#a78bfa", fontSize: "13px" }}>
-                {message}
-              </p>
-            )}
-
-            <Button type="submit" className="auth-submit">
-              Create Account
+            <Button type="submit" className="auth-submit" isLoading={loading}>
+              Create Candidate Account
             </Button>
           </div>
         </form>

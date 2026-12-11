@@ -1,4 +1,3 @@
-
 from fastapi import FastAPI
 from app.core.exception_handlers import register_exception_handlers
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,7 +7,7 @@ from app.api.v1.router import api_router
 
 logger = configure_logging(settings.environment)
 
-logger.info("DebugArena logging initialized")
+logger.info("DebugArena logging initialized") ##This calls our custom logging function.
 # Create the FastAPI application
 app = FastAPI(
     title=settings.app_name,
@@ -23,6 +22,7 @@ register_exception_handlers(app)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
+    allow_origin_regex=settings.cors_origin_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -13,6 +13,11 @@ from app.schemas.assessment import (
     AssessmentResponse,
     AssessmentUpdate,
 )
+from app.schemas.candidate_assessment import (
+    RecruiterAttemptDetail,
+    RecruiterAttemptSummary,
+)
+from app.schemas.debug_session import RecruiterDebugSessionItem
 from app.schemas.auth import MessageResponse
 from app.services.assessment import AssessmentService
 
@@ -133,3 +138,57 @@ def publish_assessment(
     organization_id = get_recruiter_organization(current_user, db)
 
     return AssessmentService.publish(db, assessment_id, organization_id)
+
+
+@router.get(
+    "/{assessment_id}/attempts",
+    response_model=list[RecruiterAttemptSummary],
+)
+def list_assessment_attempts(
+    assessment_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from app.services.candidate_assessment import CandidateAssessmentService
+
+    organization_id = get_recruiter_organization(current_user, db)
+    return CandidateAssessmentService.list_recruiter_attempts(
+        db, assessment_id, organization_id
+    )
+
+
+@router.get(
+    "/{assessment_id}/attempts/{attempt_id}",
+    response_model=RecruiterAttemptDetail,
+)
+def get_assessment_attempt_detail(
+    assessment_id: UUID,
+    attempt_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from app.services.candidate_assessment import CandidateAssessmentService
+
+    organization_id = get_recruiter_organization(current_user, db)
+    return CandidateAssessmentService.get_recruiter_attempt_detail(
+        db, assessment_id, attempt_id, organization_id
+    )
+
+
+@router.get(
+    "/{assessment_id}/attempts/{attempt_id}/debug",
+    response_model=list[RecruiterDebugSessionItem],
+    summary="Recruiter inspection of candidate AI debugging session transcripts and telemetry",
+)
+def get_assessment_attempt_debug_telemetry(
+    assessment_id: UUID,
+    attempt_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from app.services.debug_assistant import DebugAssistantService
+
+    organization_id = get_recruiter_organization(current_user, db)
+    return DebugAssistantService.get_recruiter_attempt_telemetry(
+        db, assessment_id, attempt_id, organization_id
+    )

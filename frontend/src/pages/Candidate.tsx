@@ -1,176 +1,251 @@
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { type Assessment } from "../services/api";
+import {
+  listAssessmentAttempts,
+  listAssessments,
+  type RecruiterAttemptSummary,
+} from "../services/assessments";
 import "../App.css";
 
-interface CandidateData {
-  id: number;
-  name: string;
-  email: string;
-  role: string;
-  status: string;
+interface CandidateParticipation {
+  candidateId: string;
+  candidateName: string;
+  candidateEmail: string;
+  attemptsCount: number;
+  submittedCount: number;
+  latestAssessment: Assessment;
+  latestAttempt: RecruiterAttemptSummary;
+  bestScorePct: number;
 }
 
 function Candidate() {
-  const [candidates, setCandidates] = useState<CandidateData[]>([
-    {
-      id: 1,
-      name: "Rahul Sharma",
-      email: "rahul@example.com",
-      role: "Frontend Developer",
-      status: "Shortlisted",
-    },
-    {
-      id: 2,
-      name: "Priya Verma",
-      email: "priya@example.com",
-      role: "Python Developer",
-      status: "Under Review",
-    },
-    {
-      id: 3,
-      name: "Aman Gupta",
-      email: "aman@example.com",
-      role: "Backend Developer",
-      status: "Selected",
-    },
-  ]);
+  const navigate = useNavigate();
 
-  const [showForm, setShowForm] = useState(false);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState("");
-  const [status, setStatus] = useState("Under Review");
+  const [candidates, setCandidates] = useState<CandidateParticipation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  useEffect(() => {
+    let active = true;
 
-    const newCandidate: CandidateData = {
-      id: Date.now(),
-      name: name.trim(),
-      email: email.trim(),
-      role: role.trim(),
-      status,
+    listAssessments()
+      .then(async (assessments) => {
+        const grouped = new Map<
+          string,
+          Array<{ assessment: Assessment; attempt: RecruiterAttemptSummary }>
+        >();
+
+        const allLists = await Promise.all(
+          assessments.map(async (assessment) => {
+            const attempts = await listAssessmentAttempts(assessment.id);
+            return attempts.map((attempt) => ({ assessment, attempt }));
+          })
+        );
+
+        for (const item of allLists.flat()) {
+          const existing = grouped.get(item.attempt.candidate_id) ?? [];
+          existing.push(item);
+          grouped.set(item.attempt.candidate_id, existing);
+        }
+
+        const aggregated: CandidateParticipation[] = [];
+        for (const [candidateId, records] of grouped.entries()) {
+          records.sort(
+            (a, b) =>
+              new Date(b.attempt.started_at).getTime() -
+              new Date(a.attempt.started_at).getTime()
+          );
+          const latest = records[0];
+          const submittedCount = records.filter(
+            (r) => r.attempt.status === "submitted"
+          ).length;
+          const bestScorePct = records.reduce((best, r) => {
+            if (r.attempt.total_points <= 0) return best;
+            const pct = Math.round((r.attempt.score / r.attempt.total_points) * 100);
+            return Math.max(best, pct);
+          }, 0);
+
+          aggregated.push({
+            candidateId,
+            candidateName: latest.attempt.candidate_name,
+            candidateEmail: latest.attempt.candidate_email,
+            attemptsCount: records.length,
+            submittedCount,
+            latestAssessment: latest.assessment,
+            latestAttempt: latest.attempt,
+            bestScorePct,
+          });
+        }
+
+        aggregated.sort(
+          (a, b) =>
+            new Date(b.latestAttempt.started_at).getTime() -
+            new Date(a.latestAttempt.started_at).getTime()
+        );
+
+        if (!active) return;
+        setCandidates(aggregated);
+        setError("");
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err instanceof Error ? err.message : "Failed to load candidate participation."
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
     };
+  }, []);
 
-    setCandidates((previous) => [...previous, newCandidate]);
+  const filtered = candidates.filter((c) => {
+    const query = search.trim().toLowerCase();
+    const matchesSearch =
+      query === "" ||
+      c.candidateName.toLowerCase().includes(query) ||
+      c.candidateEmail.toLowerCase().includes(query);
 
-    setName("");
-    setEmail("");
-    setRole("");
-    setStatus("Under Review");
-    setShowForm(false);
-  };
+    const matchesStatus =
+      statusFilter === "All" ||
+      c.latestAttempt.status.toLowerCase() === statusFilter.toLowerCase();
+
+    return matchesSearch && matchesStatus;
+  });
 
   return (
-    <div className="main">
+    <>
       <header className="topbar">
         <div>
-          <p className="breadcrumb">Workspace / Candidates</p>
           <h2>Candidates</h2>
+          <p>
+            Candidates who have started or submitted assessments in your organization
+          </p>
         </div>
 
-        <button onClick={() => setShowForm(!showForm)}>
-          {showForm ? "Cancel" : "+ Add Candidate"}
-        </button>
+        <input
+          type="text"
+          placeholder="Search candidate name or email..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="sub-search"
+        />
       </header>
 
-      {showForm && (
-        <section className="panel create-form">
-          <div className="create-form-heading">
-            <h3>Add New Candidate</h3>
-            <p>Enter the candidate's details below.</p>
-          </div>
+      <div
+        style={{
+          background: "#131722",
+          border: "1px solid #262c3d",
+          borderRadius: "10px",
+          padding: "12px 16px",
+          marginBottom: "18px",
+          fontSize: "13px",
+          color: "#b6bfd4",
+        }}
+      >
+        Candidates self-register via <code>/register</code> and appear here automatically
+        once they start any published assessment. (Dedicated candidate invitations and
+        CRM management endpoints are not yet enabled in the backend.)
+      </div>
 
-          <form onSubmit={handleSubmit}>
-            <div className="create-form-grid">
-              <div className="form-group">
-                <label htmlFor="candidate-name">Full Name</label>
-                <input
-                  id="candidate-name"
-                  type="text"
-                  placeholder="Enter candidate name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                />
-              </div>
+      <div className="sub-filters">
+        {["All", "submitted", "in_progress", "expired", "abandoned"].map(
+          (status) => (
+            <button
+              type="button"
+              key={status}
+              onClick={() => setStatusFilter(status)}
+              className={`filter-btn ${statusFilter === status ? "active-filter" : ""}`}
+            >
+              {status === "All" ? "All" : status.replace("_", " ")}
+            </button>
+          )
+        )}
+      </div>
 
-              <div className="form-group">
-                <label htmlFor="candidate-email">Email Address</label>
-                <input
-                  id="candidate-email"
-                  type="email"
-                  placeholder="Enter email address"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="candidate-role">Applied Role</label>
-                <input
-                  id="candidate-role"
-                  type="text"
-                  placeholder="e.g. Frontend Developer"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="candidate-status">Application Status</label>
-                <select
-                  id="candidate-status"
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                >
-                  <option>Under Review</option>
-                  <option>Shortlisted</option>
-                  <option>Selected</option>
-                  <option>Rejected</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="form-actions">
-              <button
-                type="button"
-                className="cancel-btn"
-                onClick={() => setShowForm(false)}
-              >
-                Cancel
-              </button>
-
-              <button type="submit">Save Candidate</button>
-            </div>
-          </form>
-        </section>
+      {error && (
+        <p style={{ color: "#f87171", marginBottom: "14px" }} role="alert">
+          {error}
+        </p>
       )}
 
       <section className="panel">
         <div className="panel-heading">
-          <h3>All Candidates</h3>
-          <span>{candidates.length} applicants</span>
+          <h3>Active & Past Candidates</h3>
+          <span>{filtered.length} candidates</span>
         </div>
 
-        {candidates.map((candidate) => (
-          <div className="assessment" key={candidate.id}>
-            <div>
-              <h4>{candidate.name}</h4>
-              <p>
-                {candidate.email} · {candidate.role}
-              </p>
-            </div>
-
-            <span className="status active-status">
-              {candidate.status}
-            </span>
-          </div>
-        ))}
+        {loading ? (
+          <p style={{ color: "#9da6bb" }}>Loading candidates...</p>
+        ) : filtered.length === 0 ? (
+          <p style={{ color: "#9da6bb" }}>
+            No candidates match your search or filter yet.
+          </p>
+        ) : (
+          <table className="sub-table">
+            <thead>
+              <tr>
+                <th>Candidate</th>
+                <th>Latest Assessment</th>
+                <th>Attempts</th>
+                <th>Best Score</th>
+                <th>Latest Status</th>
+                <th>Last Activity</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((c) => (
+                <tr key={c.candidateId}>
+                  <td>
+                    <div>{c.candidateName}</div>
+                    <small style={{ color: "#94a3b8" }}>{c.candidateEmail}</small>
+                  </td>
+                  <td>{c.latestAssessment.title}</td>
+                  <td>
+                    {c.attemptsCount} ({c.submittedCount} submitted)
+                  </td>
+                  <td>{c.bestScorePct}%</td>
+                  <td>
+                    <span
+                      className={`status ${
+                        c.latestAttempt.status === "submitted"
+                          ? "active-status"
+                          : c.latestAttempt.status === "in_progress"
+                          ? "completed"
+                          : "draft"
+                      }`}
+                    >
+                      {c.latestAttempt.status}
+                    </span>
+                  </td>
+                  <td>{new Date(c.latestAttempt.started_at).toLocaleString()}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="sub-action-btn"
+                      onClick={() =>
+                        navigate(
+                          `/assessments/${c.latestAssessment.id}/attempts/${c.latestAttempt.id}`
+                        )
+                      }
+                    >
+                      Review Latest
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
-    </div>
+    </>
   );
 }
 

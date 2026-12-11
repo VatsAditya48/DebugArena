@@ -1,5 +1,9 @@
 
-import { apiRequest, ACCESS_TOKEN_KEY } from "./api";
+import {
+  apiRequest,
+  ACCESS_TOKEN_KEY,
+  USER_STORAGE_KEY,
+} from "./api";
 
 export interface AuthUser {
   id: string;
@@ -14,8 +18,6 @@ interface LoginResponse {
   token_type: string;
   user: AuthUser;
 }
-
-const USER_STORAGE_KEY = "debugarena_user";
 
 // Store authenticated user information.
 export function saveAuthUser(user: AuthUser): void {
@@ -44,7 +46,23 @@ export function clearAuthUser(): void {
   sessionStorage.removeItem(USER_STORAGE_KEY);
 }
 
-// Authenticate using the real backend.
+// Register a candidate account using the backend API.
+export async function registerCandidate(
+  fullName: string,
+  email: string,
+  password: string
+): Promise<AuthUser> {
+  return apiRequest<AuthUser>("/auth/register", {
+    method: "POST",
+    body: JSON.stringify({
+      full_name: fullName,
+      email,
+      password,
+    }),
+  });
+}
+
+// Authenticate recruiter or candidate using the real backend.
 export async function login(
   email: string,
   password: string
@@ -59,48 +77,36 @@ export async function login(
     }
   );
 
-  // Store the token before making protected requests.
   sessionStorage.setItem(
     ACCESS_TOKEN_KEY,
     response.access_token
   );
 
   saveAuthUser(response.user);
-
-  // This frontend is currently the recruiter portal.
-  if (response.user.role !== "recruiter") {
-    try {
-      await apiRequest("/auth/logout", { method: "POST" });
-    } finally {
-      clearAuthUser();
-    }
-
-    throw new Error(
-      "This account does not have recruiter access."
-    );
-  }
-
   return response.user;
 }
 
 // Verify the current session with the backend.
 export async function getCurrentUser(): Promise<AuthUser> {
-  const user = await apiRequest<AuthUser>("/auth/me");
-
-  if (user.role !== "recruiter") {
-    throw new Error("Recruiter access required.");
+  const token = sessionStorage.getItem(ACCESS_TOKEN_KEY);
+  if (!token) {
+    throw new Error("Not authenticated.");
   }
 
+  const user = await apiRequest<AuthUser>("/auth/me");
   saveAuthUser(user);
   return user;
 }
 
 // Revoke the backend session and clear local state.
 export async function logout(): Promise<void> {
+  const token = sessionStorage.getItem(ACCESS_TOKEN_KEY);
   try {
-    await apiRequest("/auth/logout", {
-      method: "POST",
-    });
+    if (token) {
+      await apiRequest("/auth/logout", {
+        method: "POST",
+      });
+    }
   } finally {
     clearAuthUser();
   }
