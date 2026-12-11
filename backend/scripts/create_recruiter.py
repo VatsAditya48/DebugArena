@@ -9,17 +9,14 @@ from app.models.user import User
 from app.schemas.auth import UserRegister
 
 
-def create_recruiter():
-    print("\n=== DebugArena Recruiter Setup ===")
-
-    email = input("Recruiter email: ").strip()
-    full_name = input("Recruiter full name: ").strip()
-    password = getpass("Password: ")
-    confirm = getpass("Confirm password: ")
-
-    if password != confirm:
-        raise SystemExit("Passwords do not match.")
-
+def ensure_recruiter_account(
+    email: str,
+    full_name: str,
+    password: str,
+    *,
+    ignore_existing: bool = False,
+) -> bool:
+    """Create a recruiter user in DebugArena HQ. Returns True if created."""
     payload = UserRegister(
         email=email,
         full_name=full_name,
@@ -34,6 +31,8 @@ def create_recruiter():
         )
 
         if existing:
+            if ignore_existing:
+                return False
             raise SystemExit("This email is already registered.")
 
         try:
@@ -75,14 +74,28 @@ def create_recruiter():
 
             db.add(membership)
             db.commit()
-
-            print("\nRecruiter created successfully!")
-            print(f"Email: {recruiter.email}")
-            print("Role: recruiter")
+            return True
 
         except Exception:
             db.rollback()
             raise
+
+
+def create_recruiter():
+    print("\n=== DebugArena Recruiter Setup ===")
+
+    email = input("Recruiter email: ").strip()
+    full_name = input("Recruiter full name: ").strip()
+    password = getpass("Password: ")
+    confirm = getpass("Confirm password: ")
+
+    if password != confirm:
+        raise SystemExit("Passwords do not match.")
+
+    ensure_recruiter_account(email, full_name, password)
+    print("\nRecruiter created successfully!")
+    print(f"Email: {email.strip().lower()}")
+    print("Role: recruiter")
 
 
 if __name__ == "__main__":
